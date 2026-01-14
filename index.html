@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python WASM IDE</title>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js"></script>
+    <style>
+        :root { --bg: #1e1e1e; --panel: #252526; --accent: #007acc; --text: #d4d4d4; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        #status-text { font-size: 12px; color: #cca700; font-weight: bold; }
+        #progress-bg { width: 100%; height: 4px; background: #333; border-radius: 2px; margin-top: 4px; }
+        #progress-fill { width: 0%; height: 100%; background: var(--accent); transition: width 0.3s; }
+        #editor-container { flex: 1; border: 1px solid #444; border-radius: 4px; overflow: hidden; background: #2d2d2d; }
+        #output { flex: 0.5; background: #000; color: #0f0; padding: 15px; font-family: 'Fira Code', monospace; font-size: 13px; overflow-y: auto; border-radius: 4px; border: 1px solid #333; margin-top: 10px; white-space: pre-wrap; }
+        button { background: var(--accent); color: white; border: none; padding: 8px 20px; cursor: pointer; border-radius: 3px; font-weight: 600; transition: opacity 0.2s; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .cm-editor { height: 100%; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div style="flex-grow: 1; margin-right: 20px;">
+        <div id="status-text">Initialising Modules...</div>
+        <div id="progress-bg"><div id="progress-fill"></div></div>
+    </div>
+    <button id="run-btn" disabled>Run Code</button>
+</div>
+
+<div id="editor-container"></div>
+<div id="output">System: Waiting for JS module...</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
