@@ -8,6 +8,11 @@ const statusText = document.getElementById("status-text");
 const progressFill = document.getElementById("progress-fill");
 const outputElement = document.getElementById("output");
 const runButton = document.getElementById("run-btn");
+const burgerBtn = document.getElementById("burger-btn");
+const sidebar = document.getElementById("sidebar");
+const closeSidebar = document.getElementById("close-sidebar");
+const overlay = document.getElementById("overlay");
+const packagesList = document.getElementById("packages-list");
 
 let pyodide;
 let editor;
@@ -38,7 +43,68 @@ async function pythonCompletionSource(context) {
 }
 
 /**
- * 2. Editor Initialization
+ * 2. Import Detection and Preloading
+ */
+let preloadTimeout;
+let loadedPackages = new Set();
+
+function updatePackagesList() {
+    if (loadedPackages.size === 0) {
+        packagesList.innerHTML = '<p style="color: #888; font-size: 13px;">No packages loaded yet.</p>';
+    } else {
+        const sorted = Array.from(loadedPackages).sort();
+        packagesList.innerHTML = sorted.map(pkg => `
+            <div class="package-item">
+                <span class="package-name">${pkg}</span>
+                <span class="package-badge">loaded</span>
+            </div>
+        `).join('');
+    }
+}
+
+async function detectAndPreloadImports(code) {
+    if (!pyodide) return;
+    
+    try {
+        // Extract import statements
+        const importMatches = code.match(/^(?:from|import)\s+(\w+)/gm);
+        if (!importMatches) return;
+        
+        const packages = new Set(
+            importMatches.map(line => {
+                const match = line.match(/^(?:from|import)\s+(\w+)/);
+                return match ? match[1] : null;
+            }).filter(Boolean)
+        );
+        
+        // Filter out already loaded packages and builtins
+        const builtins = ['sys', 'os', 'math', 'json', 're', 'time', 'random', 'collections', 'itertools'];
+        const toLoad = [...packages].filter(pkg => !loadedPackages.has(pkg) && !builtins.includes(pkg));
+        
+        if (toLoad.length === 0) return;
+        
+        for (const pkg of toLoad) {
+            try {
+                statusText.innerText = `Preloading: ${pkg}`;
+                statusText.style.color = "#cca700";
+                await pyodide.loadPackage(pkg);
+                loadedPackages.add(pkg);
+                updatePackagesList();
+            } catch (err) {
+                // Package might not exist in Pyodide, silently continue
+                console.log(`Package ${pkg} not available in Pyodide`);
+            }
+        }
+        
+        statusText.innerText = "Runtime Ready";
+        statusText.style.color = "#4ec9b0";
+    } catch (err) {
+        console.error("Preload error:", err);
+    }
+}
+
+/**
+ * 3. Editor Initialization
  */
 function setupEditor() {
     const savedCode = localStorage.getItem('python-repl-code') || "import sys\nprint(f'Python Version: {sys.version}')\n";
@@ -52,16 +118,24 @@ function setupEditor() {
             autocompletion({ override: [pythonCompletionSource] }),
             EditorView.updateListener.of((update) => {
                 if (update.docChanged) {
-                    localStorage.setItem('python-repl-code', editor.state.doc.toString());
+                    const code = editor.state.doc.toString();
+                    localStorage.setItem('python-repl-code', code);
+                    
+                    // Debounce preload check
+                    clearTimeout(preloadTimeout);
+                    preloadTimeout = setTimeout(() => detectAndPreloadImports(code), 1000);
                 }
             })
         ],
         parent: document.getElementById("editor-container")
     });
+    
+    // Preload imports from saved code
+    detectAndPreloadImports(savedCode);
 }
 
 /**
- * 3. Pyodide Initialization
+ * 4. Pyodide Initialization
  */
 async function initRuntime() {
     try {
@@ -75,6 +149,8 @@ async function initRuntime() {
         progressFill.style.width = "60%";
         statusText.innerText = "Installing Micropip...";
         await pyodide.loadPackage("micropip");
+        loadedPackages.add("micropip");
+        updatePackagesList();
 
         setupEditor();
 
@@ -90,7 +166,7 @@ async function initRuntime() {
 }
 
 /**
- * 4. Code Execution
+ * 5. Code Execution
  */
 async function runCode() {
     if (runButton.disabled) return;
@@ -103,17 +179,14 @@ async function runCode() {
     pyodide.setStdout({ batched: (str) => outputElement.innerText += str + "\n" });
 
     try {
-        // Auto-fetch imports
-        await pyodide.loadPackagesFromImports(code, {
-            messageCallback: (m) => statusText.innerText = `Loading: ${m}`
-        });
-
         const result = await pyodide.runPythonAsync(code);
         if (result !== undefined) outputElement.innerText += `\n[Result]: ${result}`;
         statusText.innerText = "Success";
+        statusText.style.color = "#4ec9b0";
     } catch (err) {
         outputElement.innerText += `\n[Error]: ${err}`;
         statusText.innerText = "Runtime Error";
+        statusText.style.color = "#f48771";
     } finally {
         runButton.disabled = false;
     }
@@ -123,6 +196,22 @@ async function runCode() {
 runButton.addEventListener("click", runCode);
 window.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key === 'Enter') runCode();
+});
+
+// Sidebar controls
+burgerBtn.addEventListener("click", () => {
+    sidebar.classList.add("open");
+    overlay.classList.add("visible");
+});
+
+closeSidebar.addEventListener("click", () => {
+    sidebar.classList.remove("open");
+    overlay.classList.remove("visible");
+});
+
+overlay.addEventListener("click", () => {
+    sidebar.classList.remove("open");
+    overlay.classList.remove("visible");
 });
 
 // Boot
